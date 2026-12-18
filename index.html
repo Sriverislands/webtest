@@ -885,6 +885,7 @@ function finishSession(){
 
 /* ================= 画面 ================= */
 const NAVS=[["home","ホーム"],["practice","練習"],["mock","模試"],["stats","成績"],["data","データ"]];
+function fmtQ(t){return String(t).replace(/　(?=[ア-オ]：)/g,"\n")}
 let VIEW="home";
 function route(v){
  if(SES&&v!=="session"){if(!confirm("実施中のセッションを中断しますか？（途中までの成績は記録済み）"))return;endSession()}
@@ -951,7 +952,7 @@ function renderSession(clicked){
  h+='<div class="muted"><span class="tag">'+esc(TESTS[q.t].name)+'</span>'+esc(q.c)+'</div>';
  if(q.p)h+='<div class="passage">'+esc(q.p)+'</div>';
  if(q.tb)h+=q.tb;
- h+='<div class="qtext">'+esc(q.q)+'</div><div class="choices">';
+ h+='<div class="qtext">'+esc(fmtQ(q.q))+'</div><div class="choices">';
  q.ch.forEach((c,i)=>{
   let cls="choice";
   if(practice&&SES.answered){if(i===q.a)cls+=" ok";else if(i===clicked)cls+=" ng"}
@@ -975,7 +976,7 @@ function renderMockResult(s,cats){
  h+='<div class="card"><h2>分野別</h2>'+Object.entries(cats).map(([k,c])=>'<div class="statrow"><span style="min-width:130px">'+esc(catLabel(k))+'</span><div class="sbar"><div style="width:'+Math.round(c.c/c.n*100)+'%;background:var(--acc)"></div></div><span style="min-width:60px;text-align:right">'+c.c+'/'+c.n+'</span></div>').join("")+'</div>';
  h+='<div class="card"><h2>全問の振り返り</h2>'+s.qs.map((q,i)=>{
   const my=s.ans[i];const ok=my===q.a;
-  return '<div style="border-bottom:1px solid var(--line);padding:10px 0"><div class="muted">Q'+(i+1)+'　'+esc(q.c)+'　'+(ok?'<b style="color:var(--ok)">正解</b>':(my==null?'<b style="color:var(--ng)">未回答</b>':'<b style="color:var(--ng)">不正解</b>'))+'</div><div style="font-size:13.5px;white-space:pre-wrap">'+esc(q.q)+'</div><div style="font-size:13px">正解：'+"ABCDEF"[q.a]+'．'+esc(q.ch[q.a])+(my!=null&&!ok?'　<span style="color:var(--ng)">あなた：'+"ABCDEF"[my]+'</span>':"")+'</div>'+(q.e?'<div class="muted" style="white-space:pre-wrap">'+esc(q.e)+'</div>':"")+'</div>';
+  return '<div style="border-bottom:1px solid var(--line);padding:10px 0"><div class="muted">Q'+(i+1)+'　'+esc(q.c)+'　'+(ok?'<b style="color:var(--ok)">正解</b>':(my==null?'<b style="color:var(--ng)">未回答</b>':'<b style="color:var(--ng)">不正解</b>'))+'</div><div style="font-size:13.5px;white-space:pre-wrap">'+esc(fmtQ(q.q))+'</div><div style="font-size:13px">正解：'+"ABCDEF"[q.a]+'．'+esc(q.ch[q.a])+(my!=null&&!ok?'　<span style="color:var(--ng)">あなた：'+"ABCDEF"[my]+'</span>':"")+'</div>'+(q.e?'<div class="muted" style="white-space:pre-wrap">'+esc(q.e)+'</div>':"")+'</div>';
  }).join("")+'</div>';
  h+='<button class="btn" onclick="route(\'mock\')">模試一覧へ</button>';
  $("#main").innerHTML=h;
