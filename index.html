@@ -903,7 +903,7 @@ function renderHome(){
  const wk=weakCats(5).slice(0,3);
  const lm=S.mocks[S.mocks.length-1];
  $("#main").innerHTML=
- '<div class="card"><h2>'+(cleared?done+"日目 クリア":"今日は"+(done+1)+"日目")+'</h2><div class="big">連続'+st+'日目</div><div class="muted">'+msg+'</div><div style="margin:10px 0 4px">'+dots+'</div><div class="muted">直近7日（右端が今日）　今日 '+tn+'問・'+fmtMin(sec)+'</div><div style="margin-top:12px"><button class="btn" onclick="startDaily(6,6,\'今日の12問\')">今日の12問（SPI＋TG-WEB）</button></div><div style="margin-top:8px"><button class="btn sub" onclick="startDaily(2,1,\'3問だけ\')">やる気がない日：3問だけ</button></div></div>'
+ '<div class="card"><h2>'+(cleared?done+"日目 クリア":"今日は"+(done+1)+"日目")+'</h2><div class="big">連続'+st+'日目</div><div class="muted">'+msg+'</div><div style="margin:10px 0 4px">'+dots+'</div><div class="muted">直近7日（右端が今日）　今日 '+tn+'問・'+fmtMin(sec)+'</div><div style="margin-top:12px"><button class="btn" onclick="startDaily(6,6,\'今日の12問\')">今日の12問（SPI＋TG-WEB）</button></div><div style="margin-top:8px"><button class="btn sub" onclick="startDaily(2,1,\'3問だけ\')">やる気がない日：3問だけ</button></div>'+(FB_CONFIG&&!fbUser?'<div style="margin-top:8px"><button class="btn sm sub" onclick="fbLogin()">Googleでログイン（記録を端末間で同期）</button></div>':'')+'</div>'
  +'<div class="card"><h2>累計</h2><div class="row"><div style="flex:1" class="center"><div class="big">'+total+'</div><div class="muted">総回答数</div></div><div style="flex:1" class="center"><div class="big">'+S.wrong.length+'</div><div class="muted">要復習の問題</div></div><div style="flex:1" class="center"><div class="big">'+S.mocks.length+'</div><div class="muted">模試受験数</div></div></div></div>'
  +'<div class="card"><h2>弱点分野（正答率が低い順）</h2>'+(wk.length?wk.map(w=>'<div class="statrow"><span style="min-width:130px">'+esc(catLabel(w.k))+'</span><div class="sbar"><div style="width:'+Math.round(w.acc*100)+'%;background:'+(w.acc<.6?"var(--ng)":"var(--acc)")+'"></div></div><span style="min-width:44px;text-align:right">'+Math.round(w.acc*100)+'%</span></div>').join(""):'<div class="muted">各分野5問以上解くと表示されます</div>')+'</div>'
  +(lm?'<div class="card"><h2>直近の模試</h2><div>'+esc(lm.name)+'　<b>'+lm.score+' / '+lm.total+'</b></div></div>':"")
@@ -990,7 +990,7 @@ function renderStats(){
 }
 
 /* ---- Firebase 同期（Googleアカウント） ---- */
-const FB_CONFIG=null; /* ←セットアップ手順書 STEP4：ここをFirebaseの設定オブジェクトに置き換える */
+const FB_CONFIG={apiKey:"AIzaSyBm5B-20fUim1mNdxENE5y_J-yWNHzS7DM",authDomain:"webtest-195d1.firebaseapp.com",projectId:"webtest-195d1",storageBucket:"webtest-195d1.firebasestorage.app",messagingSenderId:"383562783423",appId:"1:383562783423:web:0a509c36e9d655558f440a"}; /* ←セットアップ手順書 STEP4：ここをFirebaseの設定オブジェクトに置き換える */
 let fbUser=null,fbLoaded=false,pushT=null,lastSync="";
 function fbScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 async function fbInit(){
@@ -1000,7 +1000,7 @@ async function fbInit(){
   await fbScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js");
   await fbScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js");
   firebase.initializeApp(FB_CONFIG);
-  firebase.auth().onAuthStateChanged(async u=>{fbUser=u;if(u)await syncNow();if(VIEW==="data")renderData()});
+  firebase.auth().onAuthStateChanged(async u=>{fbUser=u;if(u)await syncNow();if(VIEW==="data")renderData();if(VIEW==="home")renderHome()});
  }catch(e){fbLoaded=false}
 }
 function fbLogin(){const p=new firebase.auth.GoogleAuthProvider();firebase.auth().signInWithPopup(p).catch(()=>firebase.auth().signInWithRedirect(p))}
