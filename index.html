@@ -991,7 +991,7 @@ function renderStats(){
 
 /* ---- Firebase 同期（Googleアカウント） ---- */
 const FB_CONFIG={apiKey:"AIzaSyBm5B-20fUim1mNdxENE5y_J-yWNHzS7DM",authDomain:"webtest-195d1.firebaseapp.com",projectId:"webtest-195d1",storageBucket:"webtest-195d1.firebasestorage.app",messagingSenderId:"383562783423",appId:"1:383562783423:web:0a509c36e9d655558f440a"}; /* ←セットアップ手順書 STEP4：ここをFirebaseの設定オブジェクトに置き換える */
-let fbUser=null,fbLoaded=false,pushT=null,lastSync="";
+let fbUser=null,fbLoaded=false,pushT=null,lastSync="",syncErr="";
 function fbScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 async function fbInit(){
  if(!FB_CONFIG||fbLoaded)return;fbLoaded=true;
@@ -1003,7 +1003,15 @@ async function fbInit(){
   firebase.auth().onAuthStateChanged(async u=>{fbUser=u;if(u)await syncNow();if(VIEW==="data")renderData();if(VIEW==="home")renderHome()});
  }catch(e){fbLoaded=false}
 }
-function fbLogin(){const p=new firebase.auth.GoogleAuthProvider();firebase.auth().signInWithPopup(p).catch(()=>firebase.auth().signInWithRedirect(p))}
+function fbLogin(){
+ if(typeof firebase==="undefined"||!firebase.auth){alert("Firebaseを読み込めていません。通信状況を確認して、ページを再読み込みしてください。");return}
+ const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});
+ firebase.auth().signInWithPopup(p).catch(e=>{
+  if(e&&(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment")){firebase.auth().signInWithRedirect(p)}
+  else if(e&&e.code==="auth/popup-closed-by-user"||e&&e.code==="auth/cancelled-popup-request"){}
+  else{syncErr=(e&&e.code)||String(e);alert("ログインに失敗しました: "+syncErr);if(VIEW==="data")renderData()}
+ });
+}
 function fbLogout(){firebase.auth().signOut()}
 function fbDoc(){return firebase.firestore().collection("users").doc(fbUser.uid)}
 function mergeState(a,b){
@@ -1028,7 +1036,7 @@ async function syncNow(){
   await fbDoc().set(S);
   lastSync=new Date().toLocaleString("ja-JP");
   if(VIEW==="data")renderData();
- }catch(e){}
+ }catch(e){syncErr=(e&&e.code)||String(e);if(VIEW==="data")renderData()}
 }
 function schedulePush(){if(!fbUser)return;clearTimeout(pushT);pushT=setTimeout(()=>{S.ts=Date.now();fbDoc().set(S).then(()=>{lastSync=new Date().toLocaleString("ja-JP")}).catch(()=>{})},8000)}
 
@@ -1037,7 +1045,7 @@ function renderData(){
  let sync;
  if(!FB_CONFIG)sync='<div class="card"><h2>Google同期</h2><div class="muted">未設定です。セットアップ手順書のSTEP4（Firebase設定）を行うと、Googleアカウントでログインして端末間の自動同期が使えるようになります。それまでは下のエクスポート/インポートで引き継げます。</div></div>';
  else if(!fbUser)sync='<div class="card"><h2>Google同期</h2><button class="btn sm" onclick="fbLogin()">Googleでログイン</button><div class="muted" style="margin-top:8px">ログインすると成績・学習時間・設定が自動で同期されます。</div></div>';
- else sync='<div class="card"><h2>Google同期</h2><div>ログイン中：'+esc(fbUser.email||"")+'</div><div class="muted">最終同期：'+(lastSync||"—")+'（変更は数秒後に自動保存）</div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="syncNow()">今すぐ同期</button><button class="btn sm sub" onclick="fbLogout()">ログアウト</button></div></div>';
+ else sync='<div class="card"><h2>Google同期</h2><div>ログイン中：'+esc(fbUser.email||"")+'</div><div class="muted">最終同期：'+(lastSync||"—")+'（変更は数秒後に自動保存）</div>'+(syncErr?'<div class="muted" style="color:#c62828">同期エラー：'+esc(syncErr)+'</div>':'')+'<div class="row" style="margin-top:8px"><button class="btn sm" onclick="syncNow()">今すぐ同期</button><button class="btn sm sub" onclick="fbLogout()">ログアウト</button></div></div>';
  $("#main").innerHTML=sync+
  '<div class="card"><h2>エクスポート（手動での引き継ぎ）</h2><div class="muted">成績・学習時間・設定をJSONとして書き出します。iPhoneへはテキストをコピーしてメモ・メール等で送るのが簡単です。</div><div style="margin-top:10px" class="row"><button class="btn sm" onclick="expFile()">ファイル保存</button><button class="btn sm sub" onclick="expCopy()">テキスト表示</button></div><textarea id="expbox" placeholder="「テキスト表示」を押すとここに出ます。全選択してコピーしてください。"></textarea></div>'
  +'<div class="card"><h2>インポート</h2><div class="muted">エクスポートしたJSONを貼り付けるか、ファイルを選択してください。現在のデータは上書きされます。</div><textarea id="impbox" placeholder="ここにJSONを貼り付け"></textarea><div style="margin-top:8px" class="row"><button class="btn sm" onclick="impText()">貼り付けた内容を読み込む</button><input type="file" accept=".json,application/json" onchange="impFile(this)"></div></div>'
