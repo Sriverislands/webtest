@@ -1,8 +1,8 @@
 /* Webテスト対策トレーナー service worker
    方式: cache-first + バックグラウンド更新（stale-while-revalidate）
    アプリを更新したら下のバージョン番号を上げること（例: v1 → v2）。 */
-const CACHE = "webtest-v2";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
+const CACHE = "webtest-v3";
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

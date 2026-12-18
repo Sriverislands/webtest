@@ -6,6 +6,7 @@
 <title>Webテスト対策トレーナー</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3949ab">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -797,14 +798,35 @@ function catsFor(t,s){const seen=[];GEN_CATS.forEach(g=>{if(g.t===t&&g.s===s)see
 /* ================= 保存データ ================= */
 const KEY="wt_state_v1";
 let S=loadState();
-function loadState(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.res)return d}catch(e){}return{res:{},days:{},mocks:[],wrong:[],goal:30}}
+function loadState(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.res){d.n=d.n||{};return d}}catch(e){}return{res:{},days:{},n:{},mocks:[],wrong:[],goal:30}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}schedulePush()}
 function record(q,ok){
  const k=q.t+"|"+q.c;const r=S.res[k]||(S.res[k]={n:0,c:0});r.n++;if(ok)r.c++;
  if(q.id!=null){if(!ok){if(!S.wrong.includes(q.id))S.wrong.push(q.id)}else{S.wrong=S.wrong.filter(x=>x!==q.id)}}
+ S.n=S.n||{};S.n[today()]=(S.n[today()]||0)+1;
  save();
 }
-function streak(){let n=0;const start=(S.days[today()]||0)>0?0:-1;for(let i=0;;i++){if((S.days[dateStr(start-i)]||0)>0)n++;else break}return n}
+/* 1日3問以上で1日分。問題数の記録がない旧データは学習3分以上で数える */
+function hit(d){const n=(S.n||{})[d];return n!=null?n>=3:(S.days[d]||0)>=180}
+function dayCount(){return new Set(Object.keys(S.days).concat(Object.keys(S.n||{}))).size?Array.from(new Set(Object.keys(S.days).concat(Object.keys(S.n||{})))).filter(hit).length:0}
+function streak(){let n=0;const start=hit(today())?0:-1;for(let i=0;;i++){if(hit(dateStr(start-i)))n++;else break}return n}
+/* 正答率が低い分野ほど出やすくして、t の問題を count 問選ぶ（TG-WEBは従来型と言語） */
+function pickWeighted(t,count){
+ const gens=c=>GEN_CATS.find(g=>g.t===t&&g.c===c);
+ const cats=[];Object.keys(TESTS[t].secs).forEach(sec=>catsFor(t,sec).forEach(c=>{if(c!=="新型計数"&&!cats.includes(c))cats.push(c)}));
+ const w=c=>{const r=S.res[t+"|"+c];return r?0.4+2*(1-r.c/r.n):1.5};
+ const out=[];let pool=cats.slice(),guard=0;
+ while(out.length<count&&guard++<500){
+  if(!pool.length)pool=cats.slice();
+  let x=Math.random()*pool.reduce((a,c)=>a+w(c),0),k=pool.findIndex(c=>(x-=w(c))<=0);
+  const c=pool.splice(k<0?0:k,1)[0];
+  const qs=byCat(t,c).filter(q=>!out.includes(q));
+  const q=qs.length?sample(qs,1)[0]:(gens(c)?gens(c).gen():null);
+  if(q)out.push(q);
+ }
+ return out;
+}
+function startDaily(spi,tg,name){startSession({qs:shuffle(pickWeighted("spi",spi).concat(pickWeighted("tg",tg))),mode:"practice",name})}
 function weakCats(min){return Object.entries(S.res).filter(([k,r])=>r.n>=min).map(([k,r])=>({k,acc:r.c/r.n,n:r.n})).sort((a,b)=>a.acc-b.acc)}
 function catLabel(k){const[t,c]=k.split("|");return(TESTS[t]?TESTS[t].name:t)+"・"+c}
 
@@ -873,17 +895,18 @@ function route(v){
 }
 
 function renderHome(){
- const sec=S.days[today()]||0,goal=S.goal||30;
- const pct=Math.min(100,Math.round(sec/60/goal*100));
- let bars="";for(let i=6;i>=0;i--){const d=dateStr(-i),s2=S.days[d]||0;const h=Math.max(2,Math.min(44,Math.round(s2/60/goal*44)));bars+='<div class="dcol"><div class="dbar" style="height:'+h+'px;opacity:'+(s2>0?1:.25)+'"></div><div class="dlab">'+d.slice(8)+'</div></div>'}
+ const sec=S.days[today()]||0;
+  const tn=(S.n||{})[today()]||0,st=streak(),done=dayCount(),cleared=hit(today());
+ let dots="";for(let i=6;i>=0;i--)dots+='<i style="display:inline-block;width:22px;height:22px;border-radius:6px;margin-right:5px;background:'+(hit(dateStr(-i))?"var(--acc)":"var(--line)")+'"></i>';
+ const msg=cleared?"今日の分は終わり。間違えた分野の解説を自分の言葉で言えるか確かめる。":st?"今日3問解けば連続が伸びる。":"3問だけで1日分になる。1問目を押すところから。";
  const total=Object.values(S.res).reduce((a,r)=>a+r.n,0);
  const wk=weakCats(5).slice(0,3);
  const lm=S.mocks[S.mocks.length-1];
  $("#main").innerHTML=
- '<div class="card"><h2>今日の学習</h2><div class="row" style="justify-content:space-between"><div><span class="big">'+fmtMin(sec)+'</span> <span class="muted">/ 目標 '+goal+'分</span></div><div class="center"><div class="big">'+streak()+'</div><div class="muted">連続日数</div></div></div><div class="pbar"><div style="width:'+pct+'%"></div></div><div class="dcols">'+bars+'</div><div class="muted" style="margin-top:8px">1日の目標：<input type="number" min="5" max="600" value="'+goal+'" onchange="S.goal=Math.max(5,+this.value||30);save();renderHome()"> 分（学習時間は練習・模試の実施中に自動計測）</div></div>'
+ '<div class="card"><h2>'+(cleared?done+"日目 クリア":"今日は"+(done+1)+"日目")+'</h2><div class="big">連続'+st+'日目</div><div class="muted">'+msg+'</div><div style="margin:10px 0 4px">'+dots+'</div><div class="muted">直近7日（右端が今日）　今日 '+tn+'問・'+fmtMin(sec)+'</div><div style="margin-top:12px"><button class="btn" onclick="startDaily(6,6,\'今日の12問\')">今日の12問（SPI＋TG-WEB）</button></div><div style="margin-top:8px"><button class="btn sub" onclick="startDaily(2,1,\'3問だけ\')">やる気がない日：3問だけ</button></div></div>'
  +'<div class="card"><h2>累計</h2><div class="row"><div style="flex:1" class="center"><div class="big">'+total+'</div><div class="muted">総回答数</div></div><div style="flex:1" class="center"><div class="big">'+S.wrong.length+'</div><div class="muted">要復習の問題</div></div><div style="flex:1" class="center"><div class="big">'+S.mocks.length+'</div><div class="muted">模試受験数</div></div></div></div>'
  +'<div class="card"><h2>弱点分野（正答率が低い順）</h2>'+(wk.length?wk.map(w=>'<div class="statrow"><span style="min-width:130px">'+esc(catLabel(w.k))+'</span><div class="sbar"><div style="width:'+Math.round(w.acc*100)+'%;background:'+(w.acc<.6?"var(--ng)":"var(--acc)")+'"></div></div><span style="min-width:44px;text-align:right">'+Math.round(w.acc*100)+'%</span></div>').join(""):'<div class="muted">各分野5問以上解くと表示されます</div>')+'</div>'
- +(lm?'<div class="card"><h2>直近の模試</h2><div>'+esc(lm.name)+'　<b>'+lm.score+' / '+lm.total+'</b>　<span class="muted">('+lm.d+')</span></div></div>':"")
+ +(lm?'<div class="card"><h2>直近の模試</h2><div>'+esc(lm.name)+'　<b>'+lm.score+' / '+lm.total+'</b></div></div>':"")
  +'<button class="btn" onclick="route(\'practice\')">練習を始める</button>';
 }
 
@@ -962,7 +985,7 @@ function renderMockResult(s,cats){
 function renderStats(){
  const rows=Object.entries(S.res).sort((a,b)=>(b[1].n-a[1].n));
  let h='<div class="card"><h2>分野別成績</h2>'+(rows.length?rows.map(([k,r])=>{const acc=r.c/r.n;return '<div class="statrow"><span style="min-width:130px">'+esc(catLabel(k))+'</span><div class="sbar"><div style="width:'+Math.round(acc*100)+'%;background:'+(acc<.6?"var(--ng)":acc<.8?"#e8a13c":"var(--ok)")+'"></div></div><span style="min-width:80px;text-align:right">'+Math.round(acc*100)+'%（'+r.n+'問）</span></div>'}).join(""):'<div class="muted">まだ記録がありません</div>')+'</div>';
- h+='<div class="card"><h2>模試の履歴</h2>'+(S.mocks.length?S.mocks.slice().reverse().map(m=>'<div class="statrow"><span style="flex:1">'+esc(m.name)+'</span><span>'+m.score+'/'+m.total+'</span><span class="muted" style="min-width:80px;text-align:right">'+m.d+'</span></div>').join(""):'<div class="muted">まだ模試を受けていません</div>')+'</div>';
+ h+='<div class="card"><h2>模試の履歴</h2>'+(S.mocks.length?S.mocks.slice().reverse().map((m,i)=>'<div class="statrow"><span style="flex:1">'+esc(m.name)+'</span><span>'+m.score+'/'+m.total+'</span><span class="muted" style="min-width:80px;text-align:right">'+(S.mocks.length-i)+'回目</span></div>').join(""):'<div class="muted">まだ模試を受けていません</div>')+'</div>';
  $("#main").innerHTML=h;
 }
 
@@ -986,9 +1009,10 @@ function fbDoc(){return firebase.firestore().collection("users").doc(fbUser.uid)
 function mergeState(a,b){
  if(!b)return a;if(!a)return b;
  const newer=(b.ts||0)>(a.ts||0)?b:a;
- const m={res:{},days:{},mocks:[],wrong:[],goal:newer.goal||30,ts:Math.max(a.ts||0,b.ts||0)};
+ const m={res:{},days:{},n:{},mocks:[],wrong:[],goal:newer.goal||30,ts:Math.max(a.ts||0,b.ts||0)};
  new Set(Object.keys(a.res||{}).concat(Object.keys(b.res||{}))).forEach(k=>{const x=(a.res||{})[k],y=(b.res||{})[k];m.res[k]=!x?y:(!y?x:(x.n>=y.n?x:y))});
  new Set(Object.keys(a.days||{}).concat(Object.keys(b.days||{}))).forEach(d=>{m.days[d]=Math.max((a.days||{})[d]||0,(b.days||{})[d]||0)});
+ new Set(Object.keys(a.n||{}).concat(Object.keys(b.n||{}))).forEach(d=>{m.n[d]=Math.max((a.n||{})[d]||0,(b.n||{})[d]||0)});
  const seen=new Set();(a.mocks||[]).concat(b.mocks||[]).forEach(x=>{const k=x.d+"|"+x.name+"|"+x.score+"/"+x.total;if(!seen.has(k)){seen.add(k);m.mocks.push(x)}});
  m.mocks.sort((x,y)=>x.d<y.d?-1:(x.d>y.d?1:0));m.mocks=m.mocks.slice(-30);
  m.wrong=Array.from(new Set((a.wrong||[]).concat(b.wrong||[])));
@@ -1024,7 +1048,7 @@ function expFile(){const b=new Blob([JSON.stringify(S)],{type:"application/json"
 function expCopy(){$("#expbox").value=JSON.stringify(S)}
 function impText(){applyImport($("#impbox").value)}
 function impFile(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>applyImport(r.result);r.readAsText(f)}
-function applyImport(txt){try{const d=JSON.parse(txt);if(!d||typeof d!=="object"||!d.res)throw 0;S=Object.assign({res:{},days:{},mocks:[],wrong:[],goal:30},d);save();alert("読み込みました");route("home")}catch(e){alert("読み込みに失敗しました。JSONの内容を確認してください。")}}
+function applyImport(txt){try{const d=JSON.parse(txt);if(!d||typeof d!=="object"||!d.res)throw 0;S=Object.assign({res:{},days:{},n:{},mocks:[],wrong:[],goal:30},d);save();alert("読み込みました");route("home")}catch(e){alert("読み込みに失敗しました。JSONの内容を確認してください。")}}
 
 route("home");
 fbInit();
